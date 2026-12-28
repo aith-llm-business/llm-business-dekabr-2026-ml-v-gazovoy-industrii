@@ -36,4 +36,13 @@
 
 ## Локальный запуск
 
-Этот этап описывает процесс. Для проверки достаточно открыть README.md и [AGENTS.md](AGENTS.md). Установка программ и ключи API не требуются.
+[Сборка контекста](gtm_context/README.md) · [Результаты по 34 запросам](gtm_context/RESULTS.md) · [Инструкции для агента](AGENTS.md)
+
+Из корня репозитория запустите команды на Python 3.12 со встроенным SQLite. Используются только синтетические записи. Первый запрос покажет расхождение в числе ремонтов, второй — карточку после сверки.
+
+```bash
+python -m gtm_context --well КВ-128 --interval А --as-of 2026-02-22
+python -m gtm_context --well КВ-128 --interval А --as-of 2026-02-26
+python -m gtm_context.evaluate --check
+python -m unittest -v gtm_context.test_context
+```
