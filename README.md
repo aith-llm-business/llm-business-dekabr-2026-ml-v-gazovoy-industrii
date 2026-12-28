@@ -46,3 +46,15 @@ python -m gtm_context --well КВ-128 --interval А --as-of 2026-02-26
 python -m gtm_context.evaluate --check
 python -m unittest -v gtm_context.test_context
 ```
+
+## Экономика LLM-пайплайна
+
+[Выбор модели и инструкция для повторного прогона](gtm_costs/README.md) · [Квантили, бюджет и график](gtm_costs/RESULTS.md) · [Журнал 68 запусков](gtm_costs/runs.csv)
+
+Проверить расчёты по сохранённым журналам можно без сети, моделей и ключей API.
+
+```bash
+python -m gtm_costs.report --check
+python -m gtm_costs.preflight --check
+python -m unittest -v gtm_costs.test_economics
+```
