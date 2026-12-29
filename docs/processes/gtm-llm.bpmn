@@ -1,0 +1,574 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_GTM" targetNamespace="urn:gtm:selection:pilot" exporter="bpmn-js" exporterVersion="18.33.1">
+  <bpmn:collaboration id="Collaboration_GTM">
+    <bpmn:participant id="Department" name="Отбор скважин-кандидатов для программы ГТМ" processRef="Process_GTM" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_GTM" name="Подготовка перечня скважин с обоснованиями" isExecutable="false">
+    <bpmn:documentation>Целевой процесс пилота для одного участка и одного типа ГТМ. Разбор повторяется для каждой доступной карточки. До получения однозначных данных оценку не показывают. Решение по скважине фиксирует геолог. Расчёт эффективности после утверждения перечня выполняют смежные подразделения.</bpmn:documentation>
+    <bpmn:laneSet id="Lanes_GTM">
+      <bpmn:lane id="Lane_Head" name="Руководитель отдела">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SetScope</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Consider</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Comments</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Approve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Done</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Geologist" name="Геолог">
+        <bpmn:flowNodeRef>PickMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Open</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Send</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Reply</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Correct</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Decide</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>More</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Revise</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_LLM" name="Языковая модель (LLM)">
+        <bpmn:flowNodeRef>Question</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Draft</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_ML" name="Предиктивный ML-модуль">
+        <bpmn:flowNodeRef>Score</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Explain</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_System" name="ИСУД">
+        <bpmn:flowNodeRef>Recheck</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Collect</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Complete</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>List</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start" name="Начат отбор скважин">
+      <bpmn:outgoing>Flow_Start_SetScope</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="SetScope" name="Задать участок, тип ГТМ и дату отбора">
+      <bpmn:incoming>Flow_Start_SetScope</bpmn:incoming>
+      <bpmn:outgoing>Flow_SetScope_PickMerge</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="Link_Parameters">
+        <bpmn:targetRef>Parameters</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="PickMerge" gatewayDirection="Converging">
+      <bpmn:incoming>Flow_More_PickMerge</bpmn:incoming>
+      <bpmn:incoming>Flow_SetScope_PickMerge</bpmn:incoming>
+      <bpmn:outgoing>Flow_PickMerge_Open</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Open" name="Выбрать скважину и интервал">
+      <bpmn:documentation>Геолог выбирает очередную скважину из выгрузки по участку. Участок и дата отбора заданы руководителем.</bpmn:documentation>
+      <bpmn:incoming>Flow_PickMerge_Open</bpmn:incoming>
+      <bpmn:outgoing>Flow_Open_Recheck</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Recheck" gatewayDirection="Converging">
+      <bpmn:incoming>Flow_Correct_Recheck</bpmn:incoming>
+      <bpmn:incoming>Flow_Open_Recheck</bpmn:incoming>
+      <bpmn:outgoing>Flow_Recheck_Collect</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Collect" name="Собрать и сверить данные на дату отбора">
+      <bpmn:documentation>ИСУД сверяет доступные на дату отбора замеры, единицы и источники по семи признакам одной версии карточки. Если карточка недоступна или неоднозначна, система выдаёт подсказку без обращения к LLM.</bpmn:documentation>
+      <bpmn:incoming>Flow_Recheck_Collect</bpmn:incoming>
+      <bpmn:outgoing>Flow_Collect_Complete</bpmn:outgoing>
+      <bpmn:property id="Input_WellData" name="WellData" />
+      <bpmn:property id="Input_Log" name="Log" />
+      <bpmn:dataInputAssociation id="Link_WellData">
+        <bpmn:sourceRef>WellData</bpmn:sourceRef>
+        <bpmn:targetRef>Input_WellData</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="Link_Log">
+        <bpmn:sourceRef>Log</bpmn:sourceRef>
+        <bpmn:targetRef>Input_Log</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Complete" name="Данные прошли проверку?" gatewayDirection="Diverging">
+      <bpmn:incoming>Flow_Collect_Complete</bpmn:incoming>
+      <bpmn:outgoing>Flow_Complete_Question</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Complete_Score</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Question" name="Подготовить черновик запроса на уточнение">
+      <bpmn:documentation>В запрос включают только причину остановки и доступные записи с источниками. До сверки оценка недоступна.</bpmn:documentation>
+      <bpmn:incoming>Flow_Complete_Question</bpmn:incoming>
+      <bpmn:outgoing>Flow_Question_Send</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="Link_Request">
+        <bpmn:targetRef>Request</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Send" name="Проверить и отправить запрос">
+      <bpmn:incoming>Flow_Question_Send</bpmn:incoming>
+      <bpmn:outgoing>Flow_Send_Reply</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:receiveTask id="Reply" name="Получить ответ от владельца данных">
+      <bpmn:incoming>Flow_Send_Reply</bpmn:incoming>
+      <bpmn:outgoing>Flow_Reply_Correct</bpmn:outgoing>
+    </bpmn:receiveTask>
+    <bpmn:userTask id="Correct" name="Внести ответ и указать источник">
+      <bpmn:documentation>Геолог фиксирует подтверждённое значение со ссылкой на документ. Новая версия карточки проходит повторную проверку.</bpmn:documentation>
+      <bpmn:incoming>Flow_Reply_Correct</bpmn:incoming>
+      <bpmn:outgoing>Flow_Correct_Recheck</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Score" name="Оценить скважину по семи признакам">
+      <bpmn:documentation>В целевой системе ML-модель оценивает принадлежность скважины к классу кандидатов. Оценка задаёт порядок проверки и не прогнозирует успешность ремонта.</bpmn:documentation>
+      <bpmn:incoming>Flow_Complete_Score</bpmn:incoming>
+      <bpmn:outgoing>Flow_Score_Explain</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Explain" name="Объяснить оценку методом SHAP">
+      <bpmn:documentation>В учебном прототипе система читает сохранённые значения и объяснения для той же версии. Если объяснение отсутствует, подготовку обоснования останавливают.</bpmn:documentation>
+      <bpmn:incoming>Flow_Score_Explain</bpmn:incoming>
+      <bpmn:outgoing>Flow_Explain_Draft</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="Link_Shap">
+        <bpmn:targetRef>Shap</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Draft" name="Составить черновик обоснования со ссылками">
+      <bpmn:documentation>Использовать проверенные факты, оценку модели и объяснение SHAP. Не менять рейтинг и не принимать решение.</bpmn:documentation>
+      <bpmn:incoming>Flow_Explain_Draft</bpmn:incoming>
+      <bpmn:outgoing>Flow_Draft_Check</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="Link_DraftNote">
+        <bpmn:targetRef>DraftNote</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Check" name="Сверить текст с данными, проверить ограничения">
+      <bpmn:incoming>Flow_Draft_Check</bpmn:incoming>
+      <bpmn:outgoing>Flow_Check_Decide</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Decide" name="Записать решение и его обоснование">
+      <bpmn:documentation>Геолог решает, включить скважину в перечень или исключить, и оставляет комментарий.</bpmn:documentation>
+      <bpmn:incoming>Flow_Check_Decide</bpmn:incoming>
+      <bpmn:outgoing>Flow_Decide_More</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="More" name="Есть ещё скважины?" gatewayDirection="Diverging">
+      <bpmn:incoming>Flow_Decide_More</bpmn:incoming>
+      <bpmn:outgoing>Flow_More_List</bpmn:outgoing>
+      <bpmn:outgoing>Flow_More_PickMerge</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="List" name="Собрать перечень по решениям геолога">
+      <bpmn:incoming>Flow_More_List</bpmn:incoming>
+      <bpmn:outgoing>Flow_List_Review</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="Link_FinalList">
+        <bpmn:targetRef>FinalList</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Review" name="Проверить перечень и обоснования">
+      <bpmn:incoming>Flow_List_Review</bpmn:incoming>
+      <bpmn:incoming>Flow_Revise_Review</bpmn:incoming>
+      <bpmn:outgoing>Flow_Review_Consider</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Consider" name="Рассмотреть перечень скважин">
+      <bpmn:incoming>Flow_Review_Consider</bpmn:incoming>
+      <bpmn:outgoing>Flow_Consider_Comments</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Comments" name="Есть замечания?" gatewayDirection="Diverging">
+      <bpmn:incoming>Flow_Consider_Comments</bpmn:incoming>
+      <bpmn:outgoing>Flow_Comments_Approve</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Comments_Revise</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Revise" name="Доработать обоснования по замечаниям">
+      <bpmn:incoming>Flow_Comments_Revise</bpmn:incoming>
+      <bpmn:outgoing>Flow_Revise_Review</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Approve" name="Утвердить перечень и передать его на расчёт">
+      <bpmn:documentation>Руководитель передаёт утверждённый перечень на расчёт технологической и экономической эффективности ГТМ.</bpmn:documentation>
+      <bpmn:incoming>Flow_Comments_Approve</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approve_Done</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Done" name="Перечень передан на расчёт">
+      <bpmn:incoming>Flow_Approve_Done</bpmn:incoming>
+      <bpmn:messageEventDefinition id="Message_Approved" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_Start_SetScope" sourceRef="Start" targetRef="SetScope" />
+    <bpmn:sequenceFlow id="Flow_SetScope_PickMerge" sourceRef="SetScope" targetRef="PickMerge" />
+    <bpmn:sequenceFlow id="Flow_PickMerge_Open" sourceRef="PickMerge" targetRef="Open" />
+    <bpmn:sequenceFlow id="Flow_Open_Recheck" sourceRef="Open" targetRef="Recheck" />
+    <bpmn:sequenceFlow id="Flow_Recheck_Collect" sourceRef="Recheck" targetRef="Collect" />
+    <bpmn:sequenceFlow id="Flow_Collect_Complete" sourceRef="Collect" targetRef="Complete" />
+    <bpmn:sequenceFlow id="Flow_Complete_Question" name="Нет" sourceRef="Complete" targetRef="Question" />
+    <bpmn:sequenceFlow id="Flow_Question_Send" sourceRef="Question" targetRef="Send" />
+    <bpmn:sequenceFlow id="Flow_Send_Reply" sourceRef="Send" targetRef="Reply" />
+    <bpmn:sequenceFlow id="Flow_Reply_Correct" sourceRef="Reply" targetRef="Correct" />
+    <bpmn:sequenceFlow id="Flow_Correct_Recheck" sourceRef="Correct" targetRef="Recheck" />
+    <bpmn:sequenceFlow id="Flow_Complete_Score" name="Да" sourceRef="Complete" targetRef="Score" />
+    <bpmn:sequenceFlow id="Flow_Score_Explain" sourceRef="Score" targetRef="Explain" />
+    <bpmn:sequenceFlow id="Flow_Explain_Draft" sourceRef="Explain" targetRef="Draft" />
+    <bpmn:sequenceFlow id="Flow_Draft_Check" sourceRef="Draft" targetRef="Check" />
+    <bpmn:sequenceFlow id="Flow_Check_Decide" sourceRef="Check" targetRef="Decide" />
+    <bpmn:sequenceFlow id="Flow_Decide_More" sourceRef="Decide" targetRef="More" />
+    <bpmn:sequenceFlow id="Flow_More_PickMerge" name="Да" sourceRef="More" targetRef="PickMerge" />
+    <bpmn:sequenceFlow id="Flow_More_List" name="Нет" sourceRef="More" targetRef="List" />
+    <bpmn:sequenceFlow id="Flow_List_Review" sourceRef="List" targetRef="Review" />
+    <bpmn:sequenceFlow id="Flow_Review_Consider" sourceRef="Review" targetRef="Consider" />
+    <bpmn:sequenceFlow id="Flow_Consider_Comments" sourceRef="Consider" targetRef="Comments" />
+    <bpmn:sequenceFlow id="Flow_Comments_Revise" name="Да" sourceRef="Comments" targetRef="Revise" />
+    <bpmn:sequenceFlow id="Flow_Revise_Review" sourceRef="Revise" targetRef="Review" />
+    <bpmn:sequenceFlow id="Flow_Comments_Approve" name="Нет" sourceRef="Comments" targetRef="Approve" />
+    <bpmn:sequenceFlow id="Flow_Approve_Done" sourceRef="Approve" targetRef="Done" />
+    <bpmn:dataObject id="Data_Parameters" />
+    <bpmn:dataObjectReference id="Parameters" name="Условия отбора" dataObjectRef="Data_Parameters" />
+    <bpmn:dataStoreReference id="WellData" name="База ИСУД" dataStoreRef="Store_ISUD" />
+    <bpmn:dataObject id="Data_Log" />
+    <bpmn:dataObjectReference id="Log" name="Журнал ремонтов" dataObjectRef="Data_Log" />
+    <bpmn:dataObject id="Data_Request" />
+    <bpmn:dataObjectReference id="Request" name="Черновик запроса" dataObjectRef="Data_Request" />
+    <bpmn:dataObject id="Data_Shap" />
+    <bpmn:dataObjectReference id="Shap" name="Оценка и вклады SHAP" dataObjectRef="Data_Shap" />
+    <bpmn:dataObject id="Data_DraftNote" />
+    <bpmn:dataObjectReference id="DraftNote" name="Черновик обоснования" dataObjectRef="Data_DraftNote" />
+    <bpmn:dataObject id="Data_FinalList" />
+    <bpmn:dataObjectReference id="FinalList" name="Перечень скважин" dataObjectRef="Data_FinalList" />
+    <bpmn:textAnnotation id="Note_Scope">
+      <bpmn:text>Пилот охватывает одно месторождение и один тип ГТМ.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Scope" associationDirection="None" sourceRef="Parameters" targetRef="Note_Scope" />
+    <bpmn:textAnnotation id="Note_Confidence">
+      <bpmn:text>Геолог решает, включать ли скважину в перечень. Руководитель утверждает перечень целиком.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Confidence" associationDirection="None" sourceRef="Consider" targetRef="Note_Confidence" />
+    <bpmn:textAnnotation id="Note_Stop">
+      <bpmn:text>Пока сведения расходятся, оценка недоступна. После уточнения система повторяет сверку.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Stop" associationDirection="None" sourceRef="Recheck" targetRef="Note_Stop" />
+    <bpmn:textAnnotation id="Note_Boundary">
+      <bpmn:text>После утверждения перечня смежные подразделения рассчитывают технологическую и экономическую эффективность ГТМ.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Boundary" associationDirection="None" sourceRef="FinalList" targetRef="Note_Boundary" />
+  </bpmn:process>
+  <bpmn:dataStore id="Store_ISUD" name="База ИСУД" />
+  <bpmndi:BPMNDiagram id="Diagram_GTM" name="Подбор скважин с участием ML и LLM">
+    <bpmndi:BPMNPlane id="Plane_GTM" bpmnElement="Collaboration_GTM">
+      <bpmndi:BPMNShape id="Department_di" bpmnElement="Department" isHorizontal="true">
+        <dc:Bounds x="100" y="80" width="1870" height="984" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true">
+        <dc:Bounds x="130" y="826" width="1840" height="238" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ML_di" bpmnElement="Lane_ML" isHorizontal="true">
+        <dc:Bounds x="130" y="662" width="1840" height="164" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_LLM_di" bpmnElement="Lane_LLM" isHorizontal="true">
+        <dc:Bounds x="130" y="498" width="1840" height="164" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Geologist_di" bpmnElement="Lane_Geologist" isHorizontal="true">
+        <dc:Bounds x="130" y="268" width="1840" height="230" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Head_di" bpmnElement="Lane_Head" isHorizontal="true">
+        <dc:Bounds x="130" y="80" width="1840" height="188" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="190" y="147" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="168" y="196" width="80" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SetScope_di" bpmnElement="SetScope">
+        <dc:Bounds x="262" y="117" width="128" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PickMerge_di" bpmnElement="PickMerge" isMarkerVisible="true">
+        <dc:Bounds x="301" y="283" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Open_di" bpmnElement="Open">
+        <dc:Bounds x="262" y="362" width="128" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Recheck_di" bpmnElement="Recheck" isMarkerVisible="true">
+        <dc:Bounds x="455" y="869" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Collect_di" bpmnElement="Collect">
+        <dc:Bounds x="550" y="846" width="136" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Complete_di" bpmnElement="Complete" isMarkerVisible="true">
+        <dc:Bounds x="749" y="869" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="729" y="939" width="90" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Question_di" bpmnElement="Question">
+        <dc:Bounds x="704" y="532" width="140" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Send_di" bpmnElement="Send">
+        <dc:Bounds x="711" y="362" width="126" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Reply_di" bpmnElement="Reply">
+        <dc:Bounds x="564" y="362" width="120" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Correct_di" bpmnElement="Correct">
+        <dc:Bounds x="420" y="362" width="120" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Score_di" bpmnElement="Score">
+        <dc:Bounds x="827" y="696" width="118" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Explain_di" bpmnElement="Explain">
+        <dc:Bounds x="969" y="696" width="130" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Draft_di" bpmnElement="Draft">
+        <dc:Bounds x="962" y="532" width="144" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Check_di" bpmnElement="Check">
+        <dc:Bounds x="960" y="362" width="148" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Decide_di" bpmnElement="Decide">
+        <dc:Bounds x="1147" y="362" width="138" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="More_di" bpmnElement="More" isMarkerVisible="true">
+        <dc:Bounds x="1335" y="385" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1389" y="396" width="72" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="List_di" bpmnElement="List">
+        <dc:Bounds x="1290" y="846" width="140" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_di" bpmnElement="Review">
+        <dc:Bounds x="1470" y="362" width="132" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Consider_di" bpmnElement="Consider">
+        <dc:Bounds x="1470" y="117" width="132" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Comments_di" bpmnElement="Comments" isMarkerVisible="true">
+        <dc:Bounds x="1651" y="140" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1633" y="97" width="86" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Revise_di" bpmnElement="Revise">
+        <dc:Bounds x="1667" y="362" width="146" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Approve_di" bpmnElement="Approve">
+        <dc:Bounds x="1738" y="117" width="132" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_di" bpmnElement="Done">
+        <dc:Bounds x="1900" y="147" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1873" y="194" width="90" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Parameters_di" bpmnElement="Parameters">
+        <dc:Bounds x="478" y="140" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="455" y="193" width="82" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="WellData_di" bpmnElement="WellData">
+        <dc:Bounds x="514" y="973" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="494" y="1033" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Log_di" bpmnElement="Log">
+        <dc:Bounds x="641" y="975" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="614" y="1028" width="90" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Request_di" bpmnElement="Request">
+        <dc:Bounds x="611" y="555" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="585" y="610" width="88" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shap_di" bpmnElement="Shap">
+        <dc:Bounds x="1172" y="719" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1145" y="774" width="90" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DraftNote_di" bpmnElement="DraftNote">
+        <dc:Bounds x="1172" y="555" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1145" y="610" width="90" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FinalList_di" bpmnElement="FinalList">
+        <dc:Bounds x="1342" y="975" width="36" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1315" y="1028" width="90" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Note_Scope_di" bpmnElement="Note_Scope">
+        <dc:Bounds x="605" y="134" width="234" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Note_Confidence_di" bpmnElement="Note_Confidence">
+        <dc:Bounds x="1074" y="133" width="266" height="64" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Note_Stop_di" bpmnElement="Note_Stop">
+        <dc:Bounds x="212" y="959" width="230" height="62" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Note_Boundary_di" bpmnElement="Note_Boundary">
+        <dc:Bounds x="1575" y="963" width="312" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_SetScope_di" bpmnElement="Flow_Start_SetScope">
+        <di:waypoint x="226" y="165" />
+        <di:waypoint x="262" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SetScope_PickMerge_di" bpmnElement="Flow_SetScope_PickMerge">
+        <di:waypoint x="326" y="213" />
+        <di:waypoint x="326" y="283" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PickMerge_Open_di" bpmnElement="Flow_PickMerge_Open">
+        <di:waypoint x="326" y="333" />
+        <di:waypoint x="326" y="362" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Open_Recheck_di" bpmnElement="Flow_Open_Recheck">
+        <di:waypoint x="326" y="458" />
+        <di:waypoint x="326" y="894" />
+        <di:waypoint x="455" y="894" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Recheck_Collect_di" bpmnElement="Flow_Recheck_Collect">
+        <di:waypoint x="505" y="894" />
+        <di:waypoint x="550" y="894" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Collect_Complete_di" bpmnElement="Flow_Collect_Complete">
+        <di:waypoint x="686" y="894" />
+        <di:waypoint x="749" y="894" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Complete_Question_di" bpmnElement="Flow_Complete_Question">
+        <di:waypoint x="774" y="869" />
+        <di:waypoint x="774" y="628" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="781" y="841" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Question_Send_di" bpmnElement="Flow_Question_Send">
+        <di:waypoint x="774" y="532" />
+        <di:waypoint x="774" y="458" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Send_Reply_di" bpmnElement="Flow_Send_Reply">
+        <di:waypoint x="711" y="410" />
+        <di:waypoint x="684" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Reply_Correct_di" bpmnElement="Flow_Reply_Correct">
+        <di:waypoint x="564" y="410" />
+        <di:waypoint x="540" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Correct_Recheck_di" bpmnElement="Flow_Correct_Recheck">
+        <di:waypoint x="480" y="458" />
+        <di:waypoint x="480" y="869" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Complete_Score_di" bpmnElement="Flow_Complete_Score">
+        <di:waypoint x="799" y="894" />
+        <di:waypoint x="886" y="894" />
+        <di:waypoint x="886" y="792" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="828" y="869" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Score_Explain_di" bpmnElement="Flow_Score_Explain">
+        <di:waypoint x="945" y="744" />
+        <di:waypoint x="969" y="744" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Explain_Draft_di" bpmnElement="Flow_Explain_Draft">
+        <di:waypoint x="1034" y="696" />
+        <di:waypoint x="1034" y="628" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Draft_Check_di" bpmnElement="Flow_Draft_Check">
+        <di:waypoint x="1034" y="532" />
+        <di:waypoint x="1034" y="458" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Check_Decide_di" bpmnElement="Flow_Check_Decide">
+        <di:waypoint x="1108" y="410" />
+        <di:waypoint x="1147" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Decide_More_di" bpmnElement="Flow_Decide_More">
+        <di:waypoint x="1285" y="410" />
+        <di:waypoint x="1335" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_More_PickMerge_di" bpmnElement="Flow_More_PickMerge">
+        <di:waypoint x="1360" y="385" />
+        <di:waypoint x="1360" y="308" />
+        <di:waypoint x="351" y="308" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1367.5" y="339" width="25" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_More_List_di" bpmnElement="Flow_More_List">
+        <di:waypoint x="1360" y="435" />
+        <di:waypoint x="1360" y="846" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1369" y="463" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_List_Review_di" bpmnElement="Flow_List_Review">
+        <di:waypoint x="1430" y="894" />
+        <di:waypoint x="1536" y="894" />
+        <di:waypoint x="1536" y="458" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Review_Consider_di" bpmnElement="Flow_Review_Consider">
+        <di:waypoint x="1536" y="362" />
+        <di:waypoint x="1536" y="213" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Consider_Comments_di" bpmnElement="Flow_Consider_Comments">
+        <di:waypoint x="1602" y="165" />
+        <di:waypoint x="1651" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Comments_Revise_di" bpmnElement="Flow_Comments_Revise">
+        <di:waypoint x="1676" y="190" />
+        <di:waypoint x="1676" y="324" />
+        <di:waypoint x="1740" y="324" />
+        <di:waypoint x="1740" y="362" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1683" y="231" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Revise_Review_di" bpmnElement="Flow_Revise_Review">
+        <di:waypoint x="1667" y="410" />
+        <di:waypoint x="1602" y="410" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Comments_Approve_di" bpmnElement="Flow_Comments_Approve">
+        <di:waypoint x="1701" y="165" />
+        <di:waypoint x="1738" y="165" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1706" y="140" width="26" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approve_Done_di" bpmnElement="Flow_Approve_Done">
+        <di:waypoint x="1870" y="165" />
+        <di:waypoint x="1900" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Scope_di" bpmnElement="Assoc_Scope">
+        <di:waypoint x="514" y="165" />
+        <di:waypoint x="605" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Confidence_di" bpmnElement="Assoc_Confidence">
+        <di:waypoint x="1470" y="165" />
+        <di:waypoint x="1340" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Stop_di" bpmnElement="Assoc_Stop">
+        <di:waypoint x="480" y="919" />
+        <di:waypoint x="480" y="985" />
+        <di:waypoint x="442" y="985" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Boundary_di" bpmnElement="Assoc_Boundary">
+        <di:waypoint x="1378" y="1000" />
+        <di:waypoint x="1575" y="1000" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_Parameters_di" bpmnElement="Link_Parameters">
+        <di:waypoint x="390" y="165" />
+        <di:waypoint x="478" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_WellData_di" bpmnElement="Link_WellData">
+        <di:waypoint x="539" y="973" />
+        <di:waypoint x="539" y="956" />
+        <di:waypoint x="586" y="956" />
+        <di:waypoint x="586" y="942" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_Log_di" bpmnElement="Link_Log">
+        <di:waypoint x="659" y="975" />
+        <di:waypoint x="659" y="942" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_Request_di" bpmnElement="Link_Request">
+        <di:waypoint x="704" y="580" />
+        <di:waypoint x="647" y="580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_Shap_di" bpmnElement="Link_Shap">
+        <di:waypoint x="1099" y="744" />
+        <di:waypoint x="1172" y="744" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_DraftNote_di" bpmnElement="Link_DraftNote">
+        <di:waypoint x="1106" y="580" />
+        <di:waypoint x="1172" y="580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Link_FinalList_di" bpmnElement="Link_FinalList">
+        <di:waypoint x="1360" y="942" />
+        <di:waypoint x="1360" y="975" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
